@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WaveCrypt — waveform-keyed encryption</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500&display=swap');
+
+  :root{
+    --bg: #0B0F14;
+    --panel: #121821;
+    --panel-hi: #182130;
+    --line: #263140;
+    --signal: #4CD9C0;
+    --signal-dim: #2A6B62;
+    --amber: #E8A33D;
+    --text: #E8ECEF;
+    --muted: #7D8894;
+    --danger: #E2685A;
+  }
+
+  *{ box-sizing: border-box; }
+  html{ scroll-behavior: smooth; }
+
+  body{
+    margin:0;
+    background:
+      radial-gradient(circle at 15% -10%, rgba(76,217,192,0.06), transparent 40%),
+      var(--bg);
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    min-height: 100vh;
+  }
+
+  ::selection{ background: var(--signal-dim); color: var(--text); }
+
+  .wrap{
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 48px 24px 80px;
+  }
+
+  header{
+    display:flex;
+    align-items:baseline;
+    justify-content:space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 40px;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 24px;
+  }
+
+  .brand{
+    display:flex;
+    align-items:baseline;
+    gap: 14px;
+  }
+
+  h1{
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 700;
+    font-size: 28px;
+    letter-spacing: -0.02em;
+    margin: 0;
+  }
+  h1 .dot{ color: var(--signal); }
+
+  .tag{
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+  }
+
+  .mode-toggle{
+    display:flex;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    overflow: hidden;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+  }
+  .mode-toggle button{
+    background: var(--panel);
+    color: var(--muted);
+    border: none;
+    padding: 10px 20px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .mode-toggle button.active{
+    background: var(--signal);
+    color: #08120F;
+    font-weight: 600;
+  }
+  .mode-toggle button:not(.active):hover{ color: var(--text); }
+  .mode-toggle button:focus-visible{ outline: 2px solid var(--signal); outline-offset: -2px; }
+
+  .grid{
+    display:grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+  }
+  @media (max-width: 820px){ .grid{ grid-template-columns: 1fr; } }
+
+  .panel{
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .eyebrow{
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--signal);
+    display:flex;
+    align-items:center;
+    gap: 8px;
+  }
+  .eyebrow::before{
+    content:'';
+    width: 6px; height: 6px;
+    background: var(--signal);
+    border-radius: 50%;
+    box-shadow: 0 0 8px var(--signal);
+  }
+
+  .dropzone{
+    border: 1.5px dashed var(--line);
+    border-radius: 10px;
+    padding: 28px 16px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+    font-size: 14px;
+    color: var(--muted);
+  }
+  .dropzone:hover, .dropzone.drag{
+    border-color: var(--signal);
+    background: rgba(76,217,192,0.04);
+  }
+  .dropzone strong{ color: var(--text); }
+  .dropzone input{ display:none; }
+
+  canvas{
+    width: 100%;
+    height: 90px;
+    display: block;
+    border-radius: 8px;
+    background: #070A0D;
+    border: 1px solid var(--line);
+  }
+
+  .fingerprint{
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    color: var(--signal);
+    background: #070A0D;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 10px 12px;
+    word-break: break-all;
+    line-height: 1.6;
+  }
+  .fingerprint .label{ color: var(--muted); display:block; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 4px; }
+
+  textarea, .textout{
+    width: 100%;
+    min-height: 160px;
+    background: #070A0D;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    padding: 14px;
+    resize: vertical;
+    line-height: 1.6;
+  }
+  textarea:focus, .textout:focus{ outline: 2px solid var(--signal); outline-offset: 1px; border-color: transparent; }
+  .textout{ white-space: pre-wrap; word-break: break-all; overflow-y: auto; max-height: 260px; }
+
+  .btn{
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 600;
+    font-size: 14px;
+    padding: 13px 20px;
+    border-radius: 8px;
+    border: none;
+    cursor: pointer;
+    background: var(--signal);
+    color: #08120F;
+    transition: filter 0.15s ease, transform 0.1s ease;
+  }
+  .btn:hover{ filter: brightness(1.08); }
+  .btn:active{ transform: scale(0.99); }
+  .btn:disabled{ background: var(--line); color: var(--muted); cursor: not-allowed; }
+  .btn:focus-visible{ outline: 2px solid var(--text); outline-offset: 2px; }
+
+  .btn-row{ display:flex; gap: 10px; flex-wrap: wrap; }
+  .btn-ghost{
+    background: transparent;
+    border: 1px solid var(--line);
+    color: var(--muted);
+  }
+  .btn-ghost:hover{ color: var(--text); border-color: var(--signal); }
+
+  .status{
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12.5px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    display:none;
+  }
+  .status.show{ display:block; }
+  .status.ok{ color: var(--signal); border-color: var(--signal-dim); background: rgba(76,217,192,0.06); }
+  .status.err{ color: var(--danger); border-color: #5a2b26; background: rgba(226,104,90,0.06); }
+
+  footer{
+    margin-top: 40px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11.5px;
+    color: var(--muted);
+    line-height: 1.7;
+    border-top: 1px solid var(--line);
+    padding-top: 20px;
+  }
+  footer strong{ color: var(--amber); }
+
+  .field-label{
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <h1>wave<span class="dot">crypt</span></h1>
+      <span class="tag">// the waveform is the key</span>
+    </div>
+    <div class="mode-toggle" role="tablist" aria-label="Mode">
+      <button id="btn-encrypt" class="active" role="tab" aria-selected="true">ENCRYPT</button>
+      <button id="btn-decrypt" role="tab" aria-selected="false">DECRYPT</button>
+    </div>
+  </header>
+
+  <div class="grid">
+
+    <!-- KEY SOURCE PANEL -->
+    <div class="panel">
+      <div class="eyebrow">Key source</div>
+
+      <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Upload a .wav file to use as the encryption key">
+        <div id="dz-text"><strong>Drop a .wav file</strong> or click to browse<br>its bytes become your key</div>
+        <input type="file" id="wavInput" accept=".wav,audio/wav">
+      </div>
+
+      <canvas id="waveCanvas" width="600" height="90" aria-hidden="true"></canvas>
+
+      <div class="fingerprint" id="fingerprint" style="display:none;">
+        <span class="label">Key fingerprint (SHA-256, first 32 hex chars)</span>
+        <span id="fingerprintValue">—</span>
+      </div>
+    </div>
+
+    <!-- PAYLOAD PANEL -->
+    <div class="panel">
+      <div class="eyebrow" id="payload-label">Message to encrypt</div>
+
+      <div>
+        <div class="field-label" style="margin-bottom:6px;" id="input-label">Plaintext</div>
+        <textarea id="inputText" placeholder="Type or paste the message you want to encrypt..."></textarea>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn" id="runBtn" disabled>Encrypt with this key</button>
+        <button class="btn btn-ghost" id="copyBtn" style="display:none;">Copy result</button>
+        <button class="btn btn-ghost" id="downloadBtn" style="display:none;">Download .txt</button>
+      </div>
+
+      <div class="status" id="status"></div>
+
+      <div id="outputWrap" style="display:none;">
+        <div class="field-label" style="margin-bottom:6px;" id="output-label">Result</div>
+        <div class="textout" id="outputText" tabindex="0"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <footer>
+    <strong>How it works:</strong> the raw bytes of your .wav file are hashed with SHA-256 to derive a 256-bit AES-GCM key — nothing about the audio content itself (pitch, samples) matters beyond producing that hash. To decrypt, you need the exact same .wav file. All encryption happens locally in your browser via the Web Crypto API; no file or message ever leaves this page.<br>
+    <strong>Note:</strong> this is a from-scratch personal-project rebuild — a fun exercise, not a vetted security tool. Security is only as strong as how secret and hard-to-guess your key .wav file is.
+  </footer>
+
+</div>
+
+<script>
+(function(){
+  const dropzone = document.getElementById('dropzone');
+  const wavInput = document.getElementById('wavInput');
+  const dzText = document.getElementById('dz-text');
+  const canvas = document.getElementById('waveCanvas');
+  const ctx = canvas.getContext('2d');
+  const fingerprintBox = document.getElementById('fingerprint');
+  const fingerprintValue = document.getElementById('fingerprintValue');
+  const runBtn = document.getElementById('runBtn');
+  const copyBtn = document.getElementById('copyBtn');
+  const downloadBtn = document.getElementById('downloadBtn');
+  const statusBox = document.getElementById('status');
+  const outputWrap = document.getElementById('outputWrap');
+  const outputText = document.getElementById('outputText');
+  const inputText = document.getElementById('inputText');
+  const btnEncrypt = document.getElementById('btn-encrypt');
+  const btnDecrypt = document.getElementById('btn-decrypt');
+  const payloadLabel = document.getElementById('payload-label');
+  const inputLabel = document.getElementById('input-label');
+  const outputLabel = document.getElementById('output-label');
+
+  let mode = 'encrypt';
+  let derivedKey = null;
+  let rawBytes = null;
+
+  function setMode(m){
+    mode = m;
+    btnEncrypt.classList.toggle('active', m === 'encrypt');
+    btnDecrypt.classList.toggle('active', m === 'decrypt');
+    btnEncrypt.setAttribute('aria-selected', m === 'encrypt');
+    btnDecrypt.setAttribute('aria-selected', m === 'decrypt');
+    payloadLabel.textContent = m === 'encrypt' ? 'Message to encrypt' : 'Message to decrypt';
+    inputLabel.textContent = m === 'encrypt' ? 'Plaintext' : 'Encrypted payload (base64)';
+    inputText.placeholder = m === 'encrypt'
+      ? 'Type or paste the message you want to encrypt...'
+      : 'Paste the base64 payload you want to decrypt...';
+    outputLabel.textContent = m === 'encrypt' ? 'Encrypted payload (base64)' : 'Decrypted plaintext';
+    runBtn.textContent = m === 'encrypt' ? 'Encrypt with this key' : 'Decrypt with this key';
+    hideOutput();
+  }
+  btnEncrypt.addEventListener('click', () => setMode('encrypt'));
+  btnDecrypt.addEventListener('click', () => setMode('decrypt'));
+
+  function hideOutput(){
+    outputWrap.style.display = 'none';
+    copyBtn.style.display = 'none';
+    downloadBtn.style.display = 'none';
+    statusBox.className = 'status';
+  }
+
+  function showStatus(msg, isErr){
+    statusBox.textContent = msg;
+    statusBox.className = 'status show ' + (isErr ? 'err' : 'ok');
+  }
+
+  // --- Dropzone wiring ---
+  dropzone.addEventListener('click', () => wavInput.click());
+  dropzone.addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); wavInput.click(); }});
+  ['dragover','dragenter'].forEach(ev => dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.add('drag'); }));
+  ['dragleave','drop'].forEach(ev => dropzone.addEventListener(ev, e => { e.preventDefault(); dropzone.classList.remove('drag'); }));
+  dropzone.addEventListener('drop', e => {
+    const file = e.dataTransfer.files[0];
+    if(file) handleWavFile(file);
+  });
+  wavInput.addEventListener('change', e => {
+    const file = e.target.files[0];
+    if(file) handleWavFile(file);
+  });
+
+  async function handleWavFile(file){
+    try{
+      dzText.innerHTML = `<strong>${file.name}</strong><br>${(file.size/1024).toFixed(1)} KB — loaded`;
+      const buf = await file.arrayBuffer();
+      rawBytes = buf;
+
+      // Derive AES-256 key from raw file bytes via SHA-256
+      const hashBuf = await crypto.subtle.digest('SHA-256', buf);
+      derivedKey = await crypto.subtle.importKey('raw', hashBuf, 'AES-GCM', false, ['encrypt','decrypt']);
+
+      const hex = [...new Uint8Array(hashBuf)].map(b => b.toString(16).padStart(2,'0')).join('');
+      fingerprintValue.textContent = hex.slice(0,32);
+      fingerprintBox.style.display = 'block';
+      runBtn.disabled = false;
+      hideOutput();
+
+      drawWaveform(buf);
+    }catch(err){
+      showStatus('Could not read that file: ' + err.message, true);
+    }
+  }
+
+  async function drawWaveform(buf){
+    try{
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const actx = new AudioCtx();
+      const audioBuf = await actx.decodeAudioData(buf.slice(0));
+      const data = audioBuf.getChannelData(0);
+      const w = canvas.width, h = canvas.height;
+      const step = Math.ceil(data.length / w);
+      ctx.clearRect(0,0,w,h);
+      ctx.strokeStyle = '#4CD9C0';
+      ctx.lineWidth = 1.5;
+      ctx.shadowColor = 'rgba(76,217,192,0.6)';
+      ctx.shadowBlur = 4;
+      ctx.beginPath();
+      for(let i=0; i<w; i++){
+        let min = 1.0, max = -1.0;
+        for(let j=0; j<step; j++){
+          const idx = i*step+j;
+          if(idx >= data.length) break;
+          const v = data[idx];
+          if(v < min) min = v;
+          if(v > max) max = v;
+        }
+        const y1 = (1+min) * h/2;
+        const y2 = (1+max) * h/2;
+        ctx.moveTo(i, y1);
+        ctx.lineTo(i, y2);
+      }
+      ctx.stroke();
+      actx.close();
+    }catch(err){
+      // Not decodable as audio (e.g. odd format) — still fine, key derivation uses raw bytes regardless
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      ctx.fillStyle = '#7D8894';
+      ctx.font = '12px monospace';
+      ctx.fillText('(waveform preview unavailable — key still derived from file bytes)', 10, 48);
+    }
+  }
+
+  // --- Encrypt / Decrypt ---
+  runBtn.addEventListener('click', async () => {
+    if(!derivedKey){ showStatus('Upload a .wav key file first.', true); return; }
+    const val = inputText.value;
+    if(!val.trim()){ showStatus('Nothing to process — enter some text.', true); return; }
+
+    try{
+      if(mode === 'encrypt'){
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const enc = new TextEncoder().encode(val);
+        const cipherBuf = await crypto.subtle.encrypt({name:'AES-GCM', iv}, derivedKey, enc);
+        const combined = new Uint8Array(iv.length + cipherBuf.byteLength);
+        combined.set(iv, 0);
+        combined.set(new Uint8Array(cipherBuf), iv.length);
+        const b64 = btoa(String.fromCharCode(...combined));
+        outputText.textContent = b64;
+        outputWrap.style.display = 'block';
+        copyBtn.style.display = 'inline-block';
+        downloadBtn.style.display = 'inline-block';
+        showStatus('Encrypted successfully. Keep the .wav file safe — it\'s the only way to decrypt this.', false);
+      } else {
+        const binStr = atob(val.trim());
+        const bytes = Uint8Array.from(binStr, c => c.charCodeAt(0));
+        if(bytes.length < 13){ throw new Error('Payload too short to be valid.'); }
+        const iv = bytes.slice(0,12);
+        const cipherBytes = bytes.slice(12);
+        const plainBuf = await crypto.subtle.decrypt({name:'AES-GCM', iv}, derivedKey, cipherBytes);
+        const plaintext = new TextDecoder().decode(plainBuf);
+        outputText.textContent = plaintext;
+        outputWrap.style.display = 'block';
+        copyBtn.style.display = 'inline-block';
+        downloadBtn.style.display = 'inline-block';
+        showStatus('Decrypted successfully.', false);
+      }
+    }catch(err){
+      showStatus(mode === 'decrypt'
+        ? 'Decryption failed — wrong .wav key file, or the payload is corrupted/invalid.'
+        : 'Encryption failed: ' + err.message, true);
+      outputWrap.style.display = 'none';
+      copyBtn.style.display = 'none';
+      downloadBtn.style.display = 'none';
+    }
+  });
+
+  copyBtn.addEventListener('click', async () => {
+    await navigator.clipboard.writeText(outputText.textContent);
+    copyBtn.textContent = 'Copied ✓';
+    setTimeout(() => copyBtn.textContent = 'Copy result', 1500);
+  });
+
+  downloadBtn.addEventListener('click', () => {
+    const blob = new Blob([outputText.textContent], {type:'text/plain'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = mode === 'encrypt' ? 'wavecrypt-output.txt' : 'wavecrypt-decrypted.txt';
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  setMode('encrypt');
+})();
+</script>
+
+</body>
+</html>
